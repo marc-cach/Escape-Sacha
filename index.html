@@ -1,0 +1,337 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<title>Escape room Sacha</title>
+<link href="https://fonts.googleapis.com/css2?family=Anton&family=Montserrat:wght@500;700;800&family=Permanent+Marker&display=swap" rel="stylesheet">
+<style>
+/* VOICE: concert night, playful mystery, a Christmas gift
+   IDEA: a 3D backstage dressing room you look around and search
+   PICTURE: the room itself, full screen, objects sparkle until solved
+   COLOUR and TYPE: night #0c0614, neon pink #ff3c96, violet #a95bff, gold #ffcf6e; Anton + Montserrat
+   LAYOUT: 3D canvas full bleed, slim HUD on top, object bar at bottom, puzzle as a sheet */
+:root{color-scheme:dark;--bg:#0c0614;--line:#3a2550;--ink:#f6effc;--mute:#b9a6cf;--pink:#ff3c96;--vio:#a95bff;--gold:#ffcf6e;--ok:#5cf0a8}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:16px/1.5 Montserrat,system-ui,sans-serif;overflow:hidden;-webkit-user-select:none;user-select:none}
+#gl{position:fixed;inset:0;width:100%;height:100%;touch-action:none;display:block}
+.hud{position:fixed;top:0;left:0;right:0;display:flex;justify-content:space-between;align-items:center;gap:8px;padding:12px 14px;background:linear-gradient(#0c0614ee,#0c061400);pointer-events:none;z-index:2}
+.hud b{font-family:Anton,sans-serif;font-weight:400;font-size:20px;letter-spacing:.5px}
+.hud .t{font-family:Anton,sans-serif;font-size:20px;color:var(--pink);text-shadow:0 0 10px #ff3c9688;white-space:nowrap}
+.hud small{display:block;color:var(--mute);font-weight:700;font-size:13px}
+.tip{position:fixed;left:50%;top:64px;transform:translateX(-50%);background:#0c0614cc;border:1px solid var(--line);padding:6px 12px;border-radius:999px;font-size:13px;font-weight:700;color:var(--mute);z-index:2;pointer-events:none;white-space:nowrap;transition:opacity .6s}
+.bar{position:fixed;left:0;right:0;bottom:0;display:flex;gap:8px;overflow-x:auto;padding:10px 12px calc(12px + env(safe-area-inset-bottom));background:linear-gradient(#0c061400,#0c0614f0 40%);z-index:2;scrollbar-width:none}
+.bar button{flex:none;font:700 13px Montserrat,sans-serif;min-height:44px;padding:8px 14px;border-radius:999px;border:1.5px solid var(--line);background:#1a0f28e6;color:var(--ink);cursor:pointer}
+.bar button.done{border-color:#5cf0a866;color:var(--ok)}
+.bar button.door{border-color:var(--gold);color:var(--gold)}
+.ov{position:fixed;inset:0;background:#05020acc;backdrop-filter:blur(4px);display:none;align-items:flex-end;justify-content:center;z-index:5;padding:12px}
+.ov.on{display:flex}
+@media(min-width:700px){.ov{align-items:center}}
+.card{width:100%;max-width:520px;max-height:88vh;overflow:auto;background:linear-gradient(180deg,#22123a,#140a20);border:1px solid var(--line);border-radius:22px;padding:22px 18px;box-shadow:0 20px 80px #000c,inset 0 1px 0 #ffffff14;user-select:text}
+.step{font-size:13px;font-weight:800;color:var(--vio);margin:0 0 6px}
+.card h2{font-family:Anton,sans-serif;font-weight:400;font-size:30px;line-height:1.05;margin:0 0 10px}
+.card p{margin:0 0 14px}
+.mirror{font-family:'Permanent Marker',cursive;font-size:clamp(30px,10vw,44px);letter-spacing:.12em;text-align:center;color:#ff3b5c;margin:4px 0 14px}
+input{width:100%;font:700 18px Montserrat,sans-serif;padding:14px 16px;border-radius:14px;border:2px solid var(--line);background:#0e0718;color:var(--ink);outline:none;text-align:center}
+input:focus{border-color:var(--pink);box-shadow:0 0 0 4px #ff3c9633}
+.digits{display:flex;gap:10px;justify-content:center}
+.digits input{width:60px;font-family:Anton,sans-serif;font-size:32px;padding:10px 0}
+.row{display:flex;gap:10px;margin-top:14px;flex-wrap:wrap}
+button{font:800 16px Montserrat,sans-serif;min-height:48px;padding:12px 18px;border-radius:14px;border:0;cursor:pointer;color:#fff}
+button:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+.go{flex:1;background:linear-gradient(90deg,var(--pink),var(--vio));box-shadow:0 8px 24px #ff3c9655}
+.ghost{background:transparent;border:2px solid var(--line);color:var(--mute)}
+.ghost:disabled{opacity:.4}
+.msg{min-height:24px;margin-top:12px;font-weight:700;text-align:center}
+.bad{color:#ff7a9c}.good{color:var(--ok)}
+.hint{margin-top:10px;padding:12px 14px;border-left:3px solid var(--gold);background:#ffcf6e12;border-radius:8px;font-size:15px}
+.chips{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.chip{background:#2a1842;border:2px solid var(--line);color:var(--ink);font-size:15px;min-height:52px}
+.chip.on{background:#ff3c9622;border-color:var(--pink)}
+.order{display:flex;flex-wrap:wrap;gap:6px;min-height:42px;margin:0 0 12px;padding:8px;border-radius:12px;background:#0e0718;border:1px solid var(--line)}
+.order span{background:var(--vio);border-radius:999px;padding:4px 10px;font-size:13px;font-weight:800}
+.order em{color:var(--mute);font-size:14px;align-self:center;padding:0 6px}
+.letters{display:flex;gap:6px;justify-content:center;flex-wrap:wrap;margin:4px 0 16px}
+.letters b{font-family:Anton,sans-serif;font-weight:400;font-size:28px;width:40px;height:50px;display:grid;place-items:center;border-radius:10px;background:#ffcf6e1a;border:2px solid #ffcf6e66;color:var(--gold)}
+.letters b.no{color:#ffffff33;border-color:#ffffff22;background:none}
+video{width:100%;border-radius:16px;display:block;background:#000;box-shadow:0 0 50px #ff3c9666;margin:12px 0}
+.ticket{background:linear-gradient(135deg,#ffd678,#c4782a);color:#2a0e1e;border-radius:16px;padding:16px;text-align:center}
+.ticket strong{font-family:Anton,sans-serif;font-weight:400;font-size:26px;display:block;line-height:1.1}
+.small{display:block;margin:16px auto 0;font-size:13px;min-height:40px;color:var(--mute);background:none;text-decoration:underline}
+#fade{position:fixed;inset:0;background:#fff;opacity:0;pointer-events:none;z-index:4;transition:opacity 1.2s}
+#load{position:fixed;inset:0;display:grid;place-items:center;font-family:Anton,sans-serif;font-size:24px;color:var(--pink);z-index:9;background:var(--bg)}
+@keyframes shake{20%,60%{transform:translateX(-8px)}40%,80%{transform:translateX(8px)}}
+.shake{animation:shake .4s}
+@media(prefers-reduced-motion:reduce){.shake{animation:none}}
+</style>
+</head>
+<body>
+<div id="load">Ouverture des loges…</div>
+<canvas id="gl"></canvas>
+<div class="hud"><div><b>Loges VIP</b><small id="prog">Cadenas 0 / 9</small></div><span class="t" id="timer">30:00</span></div>
+<div class="tip" id="tip">Glisse pour regarder autour · touche ce qui brille</div>
+<nav class="bar" id="bar" aria-label="Objets de la pièce"></nav>
+<div id="fade"></div>
+<div class="ov" id="ov" role="dialog" aria-modal="true"><div class="card" id="card"></div></div>
+<script src="three.min.js"></script>
+<script>
+{
+const norm=s=>s.normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase().replace(/[^a-z0-9]/g,'');
+const ALBUMS=[['bf','Batterie faible'],['ip','Ipséité'],['li','Lithopédion'],['qa','QALF'],['jm',"J'ai menti"],['be','BĒYĀH']];
+const SHUF=['li','be','bf','jm','ip','qa'];
+const WORD='BACKSTAGE';
+const P={
+ vigile:{label:'Interphone',who:'Énigme 1 · Le vigile',title:'Le vrai prénom',kind:'text',
+  text:"L'interphone grésille. Le vigile ne t'ouvre que si tu lui donnes le vrai prénom de l'artiste, celui de sa carte d'identité.",
+  ok:['william'],ph:'Son vrai prénom',hints:['Son nom de naissance : ______ Kalubi Mwamba.','7 lettres, ça commence par W.']},
+ console:{label:'Console son',who:"Énigme 2 · L'ingé son",title:'Le code de la console',kind:'digits',
+  text:'La console de mixage est verrouillée. Le code : l\'année de sortie de son premier album, « Batterie faible ».',
+  ok:['2016'],hints:['Il est sorti chez 92i, le label de Booba.','C\'est l\'année juste avant « Ipséité » (2017).']},
+ miroir:{label:'Miroir',who:'Énigme 3 · Le miroir',title:'Les lettres au rouge à lèvres',kind:'text',mirror:'SAKHANIS',
+  text:'Quelqu\'un a écrit des lettres mélangées sur le miroir. Remets-les dans l\'ordre : c\'est sa ville de naissance.',
+  ok:['kinshasa'],ph:'Sa ville de naissance',hints:['C\'est la capitale de la République démocratique du Congo.','Ça commence par K et ça finit par A.']},
+ setlist:{label:'Setlist',who:'Énigme 4 · La setlist',title:'Remets la setlist en ordre',kind:'order',
+  text:'Le régisseur a mélangé la setlist. Touche ses albums du plus ancien au plus récent.',
+  hints:['Le premier est sorti en 2016, le dernier en mai 2025.','Ipséité (2017), puis Lithopédion (2018), puis QALF (2020).']},
+ disque:{label:"Disque d'or",who:"Énigme 5 · Le disque d'or",title:'Le parrain',kind:'qcm',
+  text:"Sous le disque d'or, une étiquette : « Merci au rappeur qui m'a fait entrer dans le collectif 92i ». Qui est-ce ?",
+  opts:['Nekfeu','Booba','Orelsan','Jul'],ok:['booba'],hints:['On le surnomme le « Duc de Boulogne ».','92i, comme le 92 des Hauts-de-Seine.']},
+ platine:{label:'Platine vinyle',who:'Énigme 6 · La platine',title:'Le duo de 2021',kind:'text',
+  text:'Sur la platine tourne le vinyle de « Démons », son duo de 2021. Avec quelle chanteuse l\'a-t-il chanté ?',
+  ok:['angele'],ph:'Le prénom de la chanteuse',hints:['Elle est belge, comme lui.','Elle a chanté « Balance ton quoi ».']},
+ casier:{label:'Casier',who:'Énigme 7 · Le casier',title:'Le cadenas du casier',kind:'digits',
+  text:'Le casier s\'ouvre avec sa date d\'anniversaire : le jour puis le mois, en 4 chiffres (JJMM).',
+  ok:['1005'],hints:['Il est né au printemps 1992, au mois de mai.','Le jour, c\'est le 10.']},
+ flight:{label:'Flight case',who:'Énigme 8 · Le flight case',title:'Retour à la maison',kind:'text',
+  text:'Une étiquette sur le flight case indique la ville où il a grandi après avoir quitté le Congo, enfant. Laquelle ?',
+  ok:['bruxelles','brussel','brussels','bruxelle'],ph:'La ville où il a grandi',hints:['Il a grandi dans le quartier de Matonge.','C\'est la capitale de la Belgique.']},
+ tele:{label:'Écran TV',who:'Énigme 9 · L\'écran',title:'Le bon album',kind:'qcm',
+  text:'L\'écran passe le clip de « Macarena ». Sur quel album se trouve ce titre ?',
+  opts:['Batterie faible','Ipséité','Lithopédion','QALF'],ok:['ipseite'],hints:['C\'est son 2e album.','Il est sorti en 2017.']},
+ porte:{label:'Porte des loges',who:'Énigme 10 · La porte',title:'Le mot magique',kind:'final',
+  text:'Avec les 9 lettres récupérées, trouve le mot qui ouvre la porte.',
+  ok:['backstage'],ph:'Le mot magique',hints:['9 lettres : le mot anglais pour « les coulisses ».','Lève les yeux : il brille en néon au-dessus de la porte.']}
+};
+const ORDER=['vigile','console','miroir','setlist','disque','platine','casier','flight','tele'];
+ORDER.forEach((k,i)=>P[k].letter=WORD[i]);
+let st={start:0,solved:[],hints:{},done:false};
+try{const s=JSON.parse(localStorage.getItem('esc3d-sacha')||'null');if(s&&Array.isArray(s.solved))st=s}catch(e){}
+const save=()=>{try{localStorage.setItem('esc3d-sacha',JSON.stringify(st))}catch(e){}};
+const $=id=>document.getElementById(id);
+
+/* ---------------- 3D ---------------- */
+const cv=$('gl');
+const R=new THREE.WebGLRenderer({canvas:cv,antialias:true});
+R.setPixelRatio(Math.min(devicePixelRatio,2));R.outputEncoding=THREE.sRGBEncoding;
+R.toneMapping=THREE.ACESFilmicToneMapping;R.toneMappingExposure=.9;
+const S=new THREE.Scene();S.background=new THREE.Color(0x07030d);S.fog=new THREE.Fog(0x07030d,8,16);
+const cam=new THREE.PerspectiveCamera(70,1,.05,40);cam.position.set(0,1.6,0.6);cam.rotation.order='YXZ';
+let yaw=0,pitch=0,ty=0,tp=0;
+const resize=()=>{R.setSize(innerWidth,innerHeight,false);cam.aspect=innerWidth/innerHeight;cam.fov=innerWidth<innerHeight?82:68;cam.updateProjectionMatrix()};
+addEventListener('resize',resize);resize();
+
+function tex(w,h,draw){const c=document.createElement('canvas');c.width=w;c.height=h;const g=c.getContext('2d');draw(g,w,h);const t=new THREE.CanvasTexture(c);t.encoding=THREE.sRGBEncoding;t.anisotropy=4;return t}
+const mat=(color,o={})=>new THREE.MeshStandardMaterial(Object.assign({color,roughness:.7,metalness:.05},o));
+const glow=(color,i=1.5)=>new THREE.MeshStandardMaterial({color,emissive:color,emissiveIntensity:i,roughness:.4});
+function box(w,h,d,m,x,y,z,par=S){const o=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),m);o.position.set(x,y,z);par.add(o);return o}
+function plane(w,h,m,x,y,z,ry,par=S){const o=new THREE.Mesh(new THREE.PlaneGeometry(w,h),m);o.position.set(x,y,z);o.rotation.y=ry;par.add(o);return o}
+const clickable=[];
+function tag(o,key){o.traverse(c=>{if(c.isMesh){c.userData.k=key;clickable.push(c)}});return o}
+function label(g,t,x,y,size,col,font='Anton'){g.font=`${size}px ${font}`;g.fillStyle=col;g.textAlign='center';g.textBaseline='middle';g.fillText(t,x,y)}
+
+let door,locks=[],sparks={},disc;
+function build(){
+  const H=3.6,Wd=4.5;
+  // walls
+  const wallT=tex(512,512,(g,w,h)=>{g.fillStyle='#24123a';g.fillRect(0,0,w,h);for(let x=0;x<w;x+=64){g.fillStyle=x%128?'#2a1644':'#211035';g.fillRect(x,0,62,h);g.fillStyle='#0004';g.fillRect(x+62,0,2,h)}});
+  wallT.wrapS=wallT.wrapT=THREE.RepeatWrapping;wallT.repeat.set(4,1);
+  const wm=mat(0xffffff,{map:wallT,roughness:.9});
+  plane(Wd*2,H,wm,0,H/2,Wd,Math.PI);plane(Wd*2,H,wm,-Wd,H/2,0,Math.PI/2);plane(Wd*2,H,wm,Wd,H/2,0,-Math.PI/2);
+  const wl=wallT.clone();wl.needsUpdate=true;wl.repeat.set(1.6,1);
+  plane(3.85,H,mat(0xffffff,{map:wl,roughness:.9}),-2.575,H/2,-Wd,0);plane(3.85,H,mat(0xffffff,{map:wl,roughness:.9}),2.575,H/2,-Wd,0);
+  plane(1.3,H-2.4,wm,0,2.4+(H-2.4)/2,-Wd,0);
+  const fl=tex(512,512,(g,w,h)=>{for(let y=0;y<h;y+=32){g.fillStyle=`hsl(${18+Math.random()*6},35%,${12+Math.random()*6}%)`;g.fillRect(0,y,w,31);g.fillStyle='#0006';g.fillRect(0,y+31,w,1);g.fillRect((y*7)%w,y,2,31)}});
+  fl.wrapS=fl.wrapT=THREE.RepeatWrapping;fl.repeat.set(3,3);
+  const f=plane(Wd*2,Wd*2,mat(0xffffff,{map:fl,roughness:.55,metalness:.1}),0,0,0,0);f.rotation.x=-Math.PI/2;
+  const c=plane(Wd*2,Wd*2,mat(0x0b0612),0,H,0,0);c.rotation.x=Math.PI/2;
+  // rug
+  const rug=new THREE.Mesh(new THREE.CircleGeometry(1.8,48),mat(0x5a1238,{roughness:1}));rug.rotation.x=-Math.PI/2;rug.position.y=.01;S.add(rug);
+  // lights
+  S.add(new THREE.HemisphereLight(0x8a6cff,0x200818,.55));
+  const pl=(c,i,x,y,z,d=9)=>{const l=new THREE.PointLight(c,i,d,2);l.position.set(x,y,z);S.add(l);return l};
+  pl(0xff3c96,6,0,3.2,-3.2);pl(0xa95bff,5,-3.2,3,0.5);pl(0xffc37a,5,3.4,2.4,0.3);pl(0x6aa0ff,4,0,3.3,3.2);
+  [[-2,-2],[2,-2],[-2,2],[2,2]].forEach(([x,z])=>{box(.3,.1,.3,mat(0x111111),x,H-.05,z);const b=new THREE.Mesh(new THREE.CircleGeometry(.1,20),glow(0xfff0e0,2));b.rotation.x=Math.PI/2;b.position.set(x,H-.11,z);S.add(b)});
+
+  /* NORTH: door, neon, intercom */
+  const fm=mat(0x0a0612,{metalness:.6,roughness:.4});
+  box(.1,2.45,.12,fm,-.7,1.225,-Wd+.02);box(.1,2.45,.12,fm,.7,1.225,-Wd+.02);box(1.5,.1,.12,fm,0,2.42,-Wd+.02);
+  const back=plane(3,3.2,new THREE.MeshBasicMaterial({map:tex(256,512,(g,w,h)=>{const r=g.createRadialGradient(w/2,h*.4,10,w/2,h*.4,h*.7);r.addColorStop(0,'#ffffff');r.addColorStop(.4,'#ffb3d6');r.addColorStop(1,'#ff3c96');g.fillStyle=r;g.fillRect(0,0,w,h)})}),0,1.5,-Wd-1.6,0);
+  door=new THREE.Group();door.position.set(-.64,0,-Wd+.03);S.add(door);
+  const dt=tex(512,940,(g,w,h)=>{g.fillStyle='#3a1f58';g.fillRect(0,0,w,h);g.strokeStyle='#ffffff18';g.lineWidth=8;g.strokeRect(40,40,w-80,h*.42);g.strokeRect(40,h*.5,w-80,h*.45);g.fillStyle='#0c0614';g.fillRect(96,80,320,110);g.strokeStyle='#ffcf6e';g.lineWidth=5;g.strokeRect(96,80,320,110);label(g,'LOGE VIP',256,137,64,'#ffcf6e');label(g,'SACHA',256,240,44,'#ff7ab8')});
+  const dp=box(1.28,2.36,.06,mat(0xffffff,{map:dt,roughness:.5}),.64,1.18,0,door);
+  box(.06,.06,.12,mat(0xffcf6e,{metalness:.9,roughness:.3}),1.15,1.1,.05,door);
+  const sh=new THREE.TorusGeometry(.04,.011,8,16,Math.PI),bd=new THREE.BoxGeometry(.11,.09,.04);
+  for(let i=0;i<9;i++){const g=new THREE.Group();const m=glow(0xff2d6f,.9);const b=new THREE.Mesh(bd,m);const s=new THREE.Mesh(sh,mat(0xcccccc,{metalness:.9,roughness:.25}));s.position.y=.045;g.add(b,s);g.position.set(.64+(i%3-1)*.26,1.0-Math.floor(i/3)*.2+.2,.05);door.add(g);locks.push({g,m,s})}
+  tag(door,'porte');
+  const nt=tex(1024,200,(g,w,h)=>{g.shadowColor='#ff3c96';g.shadowBlur=30;for(let i=0;i<3;i++)label(g,'BACKSTAGE',w/2,h/2,130,'#ffd0e8');});
+  plane(2.1,.42,new THREE.MeshBasicMaterial({map:nt,transparent:true,blending:THREE.AdditiveBlending,depthWrite:false}),0,2.95,-Wd+.03,0);
+  const ic=new THREE.Group();ic.position.set(1.6,1.45,-Wd+.06);S.add(ic);
+  box(.36,.54,.08,mat(0x8a8f98,{metalness:.7,roughness:.35}),0,0,0,ic);
+  plane(.3,.48,mat(0xffffff,{map:tex(240,384,(g,w,h)=>{g.fillStyle='#2a2d33';g.fillRect(0,0,w,h);label(g,'SÉCURITÉ',w/2,38,34,'#ffcf6e','Montserrat');for(let y=90;y<240;y+=16)for(let x=40;x<200;x+=16){g.fillStyle='#0a0a0a';g.beginPath();g.arc(x,y,5,0,7);g.fill()}}),metalness:.4}),0,.02,.041,0,ic);
+  const btn=new THREE.Mesh(new THREE.CylinderGeometry(.045,.045,.03,20),glow(0xff2d2d,1.6));btn.rotation.x=Math.PI/2;btn.position.set(0,-.17,.05);ic.add(btn);
+  tag(ic,'vigile');
+
+  /* WEST: console + turntable */
+  const cs=new THREE.Group();cs.position.set(-Wd+.5,0,-.4);S.add(cs);
+  box(.8,.78,2.4,mat(0x15101c),0,.39,0,cs);
+  const top=box(.7,.12,2.3,mat(0x23202a,{metalness:.5,roughness:.4}),.02,.84,0,cs);top.rotation.z=-.22;
+  for(let r=0;r<16;r++){box(.03,.03,.08,glow([0xff3c96,0xa95bff,0x5cf0a8][r%3],.8),.1,.92,-1.05+r*.14,cs);box(.18,.015,.03,mat(0x050505),-.08,.94,-1.05+r*.14,cs);box(.04,.05,.04,mat(0xdddddd,{metalness:.6}),-.08+Math.sin(r)*.06,.965,-1.05+r*.14,cs)}
+  const scr=plane(1.1,.6,new THREE.MeshBasicMaterial({map:tex(512,280,(g,w,h)=>{g.fillStyle='#04101a';g.fillRect(0,0,w,h);g.strokeStyle='#4fc3ff';g.lineWidth=4;g.strokeRect(10,10,w-20,h-20);label(g,'CONSOLE VERROUILLÉE',w/2,70,30,'#4fc3ff','Montserrat');label(g,'_ _ _ _',w/2,170,90,'#7fe0ff')})}),.15,1.45,0,Math.PI/2,cs);
+  box(.06,.7,1.2,mat(0x101010),-.02,1.45,0,cs);scr.position.x=.03;
+  tag(cs,'console');
+  const tt=new THREE.Group();tt.position.set(-Wd+.45,0,2.5);S.add(tt);
+  box(.6,.7,.7,mat(0x2b1a12,{roughness:.6}),0,.35,0,tt);
+  box(.5,.08,.6,mat(0x0f0f12,{metalness:.4}),0,.74,0,tt);
+  disc=new THREE.Mesh(new THREE.CylinderGeometry(.22,.22,.01,48),mat(0xffffff,{roughness:.3,map:tex(256,256,(g,w,h)=>{g.fillStyle='#050505';g.fillRect(0,0,w,h);for(let r=120;r>40;r-=4){g.strokeStyle='#1d1d1d';g.beginPath();g.arc(128,128,r,0,7);g.stroke()}g.fillStyle='#ff3c96';g.beginPath();g.arc(128,128,40,0,7);g.fill();label(g,'2021',128,128,26,'#fff')})}));
+  disc.position.set(0,.79,0);tt.add(disc);
+  const arm=box(.02,.02,.3,mat(0xcccccc,{metalness:.9}),.18,.81,.02,tt);arm.rotation.y=.4;
+  tag(tt,'platine');
+
+  /* EAST: mirror, table, locker */
+  const mr=new THREE.Group();mr.position.set(Wd-.05,0,.6);mr.rotation.y=-Math.PI/2;S.add(mr);
+  box(1.9,1.3,.06,mat(0x1a1020),0,1.75,0,mr);
+  plane(1.7,1.1,mat(0x4a5266,{metalness:.35,roughness:.15,emissive:0x1c2030}),0,1.75,.035,0,mr);
+  plane(1.5,.5,new THREE.MeshBasicMaterial({transparent:true,map:tex(800,260,(g,w,h)=>{g.save();g.translate(w/2,h/2);g.rotate(-.05);label(g,'SAKHANIS',0,0,150,'#e0203f','Permanent Marker');g.restore()})}),0,1.8,.04,0,mr);
+  for(let i=0;i<14;i++){const t=i/13;const b=new THREE.Mesh(new THREE.SphereGeometry(.045,14,10),glow(0xfff1c9,2.2));if(i<7)b.position.set(-.85+i*.283,2.42,.06);else b.position.set(-.85+(i-7)*.283,1.08,.06);mr.add(b)}
+  for(let i=0;i<3;i++){const b=new THREE.Mesh(new THREE.SphereGeometry(.045,14,10),glow(0xfff1c9,2.2));b.position.set(-.95,1.4+i*.35,.06);mr.add(b);const b2=b.clone();b2.position.x=.95;mr.add(b2)}
+  box(2,.08,.55,mat(0x3a2418,{roughness:.5}),0,.85,.25,mr);box(.08,.85,.5,mat(0x2a1a12),-.9,.42,.25,mr);box(.08,.85,.5,mat(0x2a1a12),.9,.42,.25,mr);
+  const lip=new THREE.Mesh(new THREE.CylinderGeometry(.02,.02,.09,12),glow(0xe0203f,.6));lip.position.set(.4,.94,.3);lip.rotation.z=1.3;mr.add(lip);
+  tag(mr,'miroir');
+  const lk=new THREE.Group();lk.position.set(Wd-.3,0,-2.9);lk.rotation.y=-Math.PI/2;S.add(lk);
+  box(.75,2.1,.5,mat(0x3d4a5c,{metalness:.6,roughness:.4}),0,1.05,0,lk);
+  for(let i=0;i<5;i++)box(.4,.02,.01,mat(0x1a2230),0,1.7+i*.06,.255,lk);
+  plane(.32,.42,new THREE.MeshBasicMaterial({map:tex(200,260,(g,w,h)=>{g.fillStyle='#101418';g.fillRect(0,0,w,h);label(g,'JJ / MM',w/2,40,30,'#ffcf6e','Montserrat');for(let i=0;i<9;i++){g.fillStyle='#2b3440';g.fillRect(28+(i%3)*52,80+Math.floor(i/3)*55,44,44);label(g,String(i+1),50+(i%3)*52,103+Math.floor(i/3)*55,26,'#9fe')}})}),0,1.15,.256,0,lk);
+  tag(lk,'casier');
+
+  /* SOUTH: setlist, TV, gold disc, sofa, flight case */
+  const sl=new THREE.Group();sl.position.set(-.9,1.6,Wd-.03);sl.rotation.y=Math.PI;S.add(sl);
+  plane(.75,1,mat(0xffffff,{roughness:.9,map:tex(380,500,(g,w,h)=>{g.fillStyle='#f4efe6';g.fillRect(0,0,w,h);label(g,'SETLIST',w/2,52,52,'#1a1020');g.font='26px Permanent Marker';g.fillStyle='#222';g.textAlign='left';for(let i=0;i<6;i++){g.fillText(`${i+1}. ???`,50,130+i*58)}g.fillStyle='#ff3c96';g.fillRect(150,0,80,20)})}),0,0,0,0,sl);
+  tag(sl,'setlist');
+  const tv=new THREE.Group();tv.position.set(1.3,1.7,Wd-.06);tv.rotation.y=Math.PI;S.add(tv);
+  box(1.4,.82,.06,mat(0x080808,{metalness:.5,roughness:.3}),0,0,0,tv);
+  const tvT=tex(640,360,(g,w,h)=>{const r=g.createLinearGradient(0,0,w,h);r.addColorStop(0,'#3a0d5c');r.addColorStop(1,'#b0185f');g.fillStyle=r;g.fillRect(0,0,w,h);label(g,'MACARENA',w/2,h/2-20,96,'#fff');label(g,'Clip officiel',w/2,h/2+60,30,'#ffd0e8','Montserrat');g.fillStyle='#fff8';g.beginPath();g.moveTo(w-70,h-50);g.lineTo(w-70,h-20);g.lineTo(w-45,h-35);g.fill()});
+  plane(1.32,.74,new THREE.MeshBasicMaterial({map:tvT}),0,0,.035,0,tv);
+  tag(tv,'tele');
+  const gd=new THREE.Group();gd.position.set(-3,2,Wd-.04);gd.rotation.y=Math.PI;S.add(gd);
+  box(.7,.9,.04,mat(0x111111,{metalness:.4}),0,0,0,gd);
+  const gdisc=new THREE.Mesh(new THREE.CylinderGeometry(.24,.24,.01,48),mat(0xffcf6e,{metalness:1,roughness:.2}));gdisc.rotation.x=Math.PI/2;gdisc.position.set(0,.08,.03);gd.add(gdisc);
+  plane(.5,.14,new THREE.MeshBasicMaterial({map:tex(300,84,(g,w,h)=>{g.fillStyle='#f4efe6';g.fillRect(0,0,w,h);label(g,"DISQUE D'OR · 92i",w/2,h/2,26,'#222','Montserrat')})}),0,-.3,.025,0,gd);
+  tag(gd,'disque');
+  const sv=mat(0x5a0a22,{roughness:1});
+  box(2,.45,.8,sv,-2.8,.3,Wd-.55);box(2,.7,.25,sv,-2.8,.75,Wd-.2);box(.25,.6,.8,sv,-3.9,.5,Wd-.55);box(.25,.6,.8,sv,-1.7,.5,Wd-.55);
+  const fc=new THREE.Group();fc.position.set(2.9,0,Wd-1.1);fc.rotation.y=-.35;S.add(fc);
+  box(1.1,.7,.65,mat(0x16161a,{metalness:.3,roughness:.5}),0,.35,0,fc);
+  [[-.55,0],[.55,0]].forEach(([x])=>{box(.04,.72,.67,mat(0xb0b4bc,{metalness:.9,roughness:.3}),x,.35,0,fc)});
+  plane(.5,.32,new THREE.MeshBasicMaterial({map:tex(300,190,(g,w,h)=>{g.fillStyle='#ffcf6e';g.fillRect(0,0,w,h);label(g,'ON TOUR',w/2,50,40,'#2a0e1e');label(g,'Ville : ???',w/2,120,34,'#2a0e1e','Permanent Marker')})}),0,.4,-.33,Math.PI,fc);
+  tag(fc,'flight');
+
+  // sparkles
+  const sp=tex(128,128,(g,w,h)=>{const r=g.createRadialGradient(64,64,0,64,64,64);r.addColorStop(0,'#fff');r.addColorStop(.2,'#ffcf6ecc');r.addColorStop(1,'#ffcf6e00');g.fillStyle=r;g.fillRect(0,0,w,h)});
+  const pos={vigile:[1.6,1.95,-4.3],console:[-3.9,1.95,-.4],miroir:[4.2,2.65,.6],setlist:[-.9,2.25,4.3],disque:[-3,2.6,4.3],platine:[-3.9,1.15,2.5],casier:[4.1,2.35,-2.9],flight:[2.9,1,3.4],tele:[1.3,2.3,4.3],porte:[0,2.65,-4.2]};
+  for(const k in pos){const s=new THREE.Sprite(new THREE.SpriteMaterial({map:sp,blending:THREE.AdditiveBlending,depthWrite:false,transparent:true}));s.position.set(...pos[k]);s.scale.set(.4,.4,.4);S.add(s);sparks[k]={s,p:pos[k]}}
+}
+
+/* ---------------- controls ---------------- */
+let down=null,moved=0;
+cv.addEventListener('pointerdown',e=>{down={x:e.clientX,y:e.clientY,t:Date.now()};moved=0;cv.setPointerCapture(e.pointerId)});
+cv.addEventListener('pointermove',e=>{if(!down)return;const dx=e.clientX-down.x,dy=e.clientY-down.y;moved+=Math.abs(dx)+Math.abs(dy);ty+=dx*.005;tp=Math.max(-.7,Math.min(.6,tp+dy*.004));down.x=e.clientX;down.y=e.clientY;hideTip()});
+cv.addEventListener('pointerup',e=>{if(down&&moved<10&&Date.now()-down.t<500)pickAt(e.clientX,e.clientY);down=null});
+const ray=new THREE.Raycaster();
+function pickAt(x,y){ray.setFromCamera({x:x/innerWidth*2-1,y:-(y/innerHeight)*2+1},cam);const h=ray.intersectObjects(clickable,false)[0];if(h&&h.distance<9)openP(h.object.userData.k)}
+function faceTo(k){const p=sparks[k].p;const dx=p[0]-cam.position.x,dz=p[2]-cam.position.z;let y=Math.atan2(-dx,-dz);while(y-ty>Math.PI)y-=2*Math.PI;while(y-ty<-Math.PI)y+=2*Math.PI;ty=y;tp=Math.atan2(p[1]-.4-1.6,Math.hypot(dx,dz))}
+let tipT=setTimeout(hideTip,9000);function hideTip(){$('tip').style.opacity=0}
+
+/* ---------------- UI ---------------- */
+const ov=$('ov'),card=$('card');let cur=null,pick=[];
+function bar(){$('bar').innerHTML=[...ORDER,'porte'].map(k=>`<button type="button" data-k="${k}" class="${st.solved.includes(k)?'done':''} ${k==='porte'?'door':''}">${st.solved.includes(k)?'✓ ':''}${P[k].label}</button>`).join('');
+  $('bar').querySelectorAll('button').forEach(b=>b.onclick=()=>{faceTo(b.dataset.k);setTimeout(()=>openP(b.dataset.k),450)});
+  $('prog').textContent=st.done?'Évadée !':`Cadenas ${st.solved.length} / 9`;
+  locks.forEach((l,i)=>{const on=i<st.solved.length;l.m.color.set(on?0x5cf0a8:0xff2d6f);l.m.emissive.set(on?0x5cf0a8:0xff2d6f);l.s.position.y=on?.075:.045});
+  for(const k in sparks)sparks[k].s.visible=k==='porte'?st.solved.length===9&&!st.done:!st.solved.includes(k);
+}
+function close(){ov.classList.remove('on');cur=null}
+ov.addEventListener('click',e=>{if(e.target===ov)close()});
+addEventListener('keydown',e=>{if(e.key==='Escape')close()});
+function openP(k){
+  if(st.done)return showWin();
+  cur=k;const s=P[k];const nh=st.hints[k]||0;ov.classList.add('on');
+  if(k!=='porte'&&st.solved.includes(k)){card.innerHTML=`<p class="step">${s.who}</p><h2>Déjà résolu</h2><p>Tu as récupéré la lettre <b style="color:var(--gold)">${s.letter}</b> ici.</p><div class="row"><button class="go" id="x" type="button">Continuer</button></div>`;$('x').onclick=close;return}
+  if(k==='porte'&&st.solved.length<9){const miss=ORDER.filter(o=>!st.solved.includes(o)).map(o=>P[o].label);card.innerHTML=`<p class="step">${s.who}</p><h2>La porte est verrouillée</h2><p>Encore ${miss.length} cadenas à ouvrir. Fouille la pièce : ${miss.join(', ')}.</p><div class="row"><button class="go" id="x" type="button">Je cherche</button></div>`;$('x').onclick=close;return}
+  let body='';
+  if(s.mirror)body+=`<div class="mirror">${s.mirror}</div>`;
+  if(s.kind==='final'){const got=ORDER.map(o=>P[o].letter);const sh=[6,2,8,0,4,1,7,3,5].map(i=>got[i]);body+=`<div class="letters">${sh.map(l=>`<b>${l}</b>`).join('')}</div>`}
+  if(s.kind==='text'||s.kind==='final')body+=`<form id="f"><input id="ans" autocomplete="off" placeholder="${s.ph}" aria-label="${s.ph}"></form>`;
+  else if(s.kind==='digits')body+=`<form id="f"><div class="digits">${[0,1,2,3].map(i=>`<input inputmode="numeric" maxlength="1" id="d${i}" aria-label="Chiffre ${i+1}">`).join('')}</div></form>`;
+  else if(s.kind==='qcm')body+=`<div class="chips">${s.opts.map(o=>`<button type="button" class="chip" data-v="${o}">${o}</button>`).join('')}</div>`;
+  else body+=`<div class="order" id="ord"><em>Touche les albums dans l'ordre…</em></div><div class="chips">${SHUF.map(id=>`<button type="button" class="chip" data-id="${id}">${ALBUMS.find(a=>a[0]===id)[1]}</button>`).join('')}</div>`;
+  const hasCheck=s.kind==='text'||s.kind==='final'||s.kind==='digits';
+  card.innerHTML=`<p class="step">${s.who}</p><h2>${s.title}</h2><p>${s.text}</p>${body}
+  <div class="row">${hasCheck?'<button class="go" id="check" type="button">Valider</button>':''}<button class="ghost" id="hint" type="button" ${nh>=s.hints.length?'disabled':''}>Indice (${s.hints.length-nh})</button><button class="ghost" id="x" type="button">Fermer</button></div>
+  <div class="msg" id="msg" aria-live="polite"></div>${s.hints.slice(0,nh).map(h=>`<div class="hint">${h}</div>`).join('')}`;
+  $('x').onclick=close;
+  $('hint').onclick=()=>{st.hints[k]=nh+1;save();openP(k)};
+  if(s.kind==='qcm')card.querySelectorAll('.chip').forEach(b=>b.onclick=()=>s.ok.includes(norm(b.dataset.v))?solve(k):fail('Raté, essaie une autre réponse.'));
+  if(s.kind==='order'){pick=[];const exp=ALBUMS.map(a=>a[0]);card.querySelectorAll('.chip').forEach(b=>b.onclick=()=>{if(b.classList.contains('on'))return;b.classList.add('on');pick.push(b.dataset.id);$('ord').innerHTML=pick.map(id=>`<span>${ALBUMS.find(a=>a[0]===id)[1]}</span>`).join('');if(pick[pick.length-1]!==exp[pick.length-1]){fail('Pas dans le bon ordre… on recommence !');setTimeout(()=>{if(cur==='setlist')openP('setlist')},1100)}else if(pick.length===exp.length)solve(k)})}
+  if(hasCheck){
+    const check=()=>{const v=s.kind==='digits'?[0,1,2,3].map(i=>$('d'+i).value).join(''):$('ans').value;if(s.ok.includes(norm(v)))solve(k);else fail(norm(v)?'Mauvaise réponse, essaie encore.':'Écris une réponse d\'abord.')};
+    $('check').onclick=check;$('f').onsubmit=e=>{e.preventDefault();check()};
+    if(s.kind==='digits')[0,1,2,3].forEach(i=>{const el=$('d'+i);el.oninput=()=>{el.value=el.value.replace(/\D/g,'').slice(0,1);if(el.value&&i<3)$('d'+(i+1)).focus();if(i===3&&el.value)check()};el.onkeydown=e=>{if(e.key==='Backspace'&&!el.value&&i>0)$('d'+(i-1)).focus()}});
+  }
+}
+function fail(t){const m=$('msg');m.className='msg bad';m.textContent=t;card.classList.remove('shake');void card.offsetWidth;card.classList.add('shake')}
+function solve(k){
+  const m=$('msg');m.className='msg good';
+  if(k==='porte'){m.textContent='La porte s\'ouvre…';setTimeout(()=>{close();st.done=true;save();bar();openDoor()},900);return}
+  m.textContent=`Cadenas ouvert ! Tu récupères la lettre ${P[k].letter}.`;
+  if(!st.solved.includes(k))st.solved.push(k);save();
+  setTimeout(()=>{close();bar()},1300);
+}
+let doorAnim=0;
+function openDoor(){faceTo('porte');tp=-.05;doorAnim=performance.now();setTimeout(()=>$('fade').style.opacity=1,2200);setTimeout(()=>{showWin();$('fade').style.opacity=0},3500)}
+function showWin(){
+  ov.classList.add('on');
+  card.innerHTML=`<p class="step">Accès backstage accordé</p><h2>Bravo Sacha, tu t'es évadée !</h2><p>Ton cadeau de Noël t'attend. Monte le son et lance la vidéo.</p>
+  <video src="cadeau.mp4" poster="poster.jpg" controls playsinline preload="metadata"></video>
+  <div class="ticket"><strong>1 journée shopping + resto à midi</strong>Boutiques, resto et date : c'est toi qui choisis. Joyeux Noël !</div>
+  <button class="small" id="again" type="button">Rejouer depuis le début</button>`;
+  $('again').onclick=()=>{st={start:Date.now(),solved:[],hints:{},done:false};save();door.rotation.y=0;cam.position.set(0,1.6,.6);close();bar();intro()};
+}
+function intro(){
+  ov.classList.add('on');
+  card.innerHTML=`<p class="step">Mission</p><h2>Le show commence dans 30 minutes</h2>
+  <p>Sacha, tu es enfermée dans les loges VIP. La porte est fermée par 9 cadenas.</p>
+  <p>Fouille la pièce : chaque objet qui brille cache une énigme sur Damso et une lettre. Avec les 9 lettres, trouve le mot qui ouvre la porte.</p>
+  <p style="color:var(--mute);font-size:14px">Glisse le doigt pour regarder autour de toi, touche les objets ou utilise la barre du bas.</p>
+  <div class="row"><button class="go" id="go" type="button">Entrer dans la loge</button></div>`;
+  $('go').onclick=()=>{if(!st.start){st.start=Date.now();save()}close()};
+}
+const tick=()=>{const el=$('timer');if(st.done){el.textContent='SHOW !';return}if(!st.start){el.textContent='30:00';return}const left=Math.max(0,1800-Math.floor((Date.now()-st.start)/1000));el.textContent=left?`${String(Math.floor(left/60)).padStart(2,'0')}:${String(left%60).padStart(2,'0')}`:'Le public attend !'};
+setInterval(tick,1000);
+
+/* ---------------- loop ---------------- */
+const clock=new THREE.Clock();
+function loop(){
+  const t=clock.getElapsedTime(),dt=Math.min(clock.getDelta(),.05);
+  yaw+=(ty-yaw)*.12;pitch+=(tp-pitch)*.12;cam.rotation.y=yaw;cam.rotation.x=pitch;
+  for(const k in sparks){const s=sparks[k];s.s.position.y=s.p[1]+Math.sin(t*2+s.p[0])*.06;const sc=.32+.1*Math.sin(t*4+s.p[2]);s.s.scale.set(sc,sc,sc)}
+  if(disc)disc.rotation.y=t*3.5;
+  if(doorAnim){const p=Math.min(1,(performance.now()-doorAnim)/2200);const e=1-(1-p)**3;door.rotation.y=e*1.9;cam.position.z=.6-e*3.6;}
+  else if(st.done)door.rotation.y=1.9;
+  R.render(S,cam);requestAnimationFrame(loop);
+}
+const fontsReady=Promise.race([Promise.all(['64px Anton','30px Montserrat','40px "Permanent Marker"'].map(f=>document.fonts.load(f))),new Promise(r=>setTimeout(r,2500))]);
+fontsReady.then(()=>{build();bar();tick();$('load').remove();loop();if(st.done)showWin();else if(!st.start)intro()});
+}
+</script>
+</body>
+</html>
